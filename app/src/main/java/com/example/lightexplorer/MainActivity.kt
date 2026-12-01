@@ -390,7 +390,7 @@ class MainActivity : AppCompatActivity() {
             else -> currentDir?.absolutePath
         }
 
-        b.homeScroll.isVisible = home
+        b.homeContent.homeScroll.isVisible = home
         b.recycler.isVisible = !home
         b.searchBox.isVisible = home || searchOpen
         if (home) renderHome()
@@ -406,32 +406,32 @@ class MainActivity : AppCompatActivity() {
         val state = homeState
         val internal = state?.volumes?.firstOrNull { !it.volume.removable }
 
-        b.greetSmall.text = "Hello,"
-        b.headline.text = if (internal != null && internal.percent >= 80) {
+        b.homeContent.greetSmall.text = "Hello,"
+        b.homeContent.headline.text = if (internal != null && internal.percent >= 80) {
             "Your storage almost full."
         } else {
             "Your storage at a glance."
         }
 
-        b.storageContainer.removeAllViews()
+        b.homeContent.storageContainer.removeAllViews()
         state?.volumes?.forEach { v ->
             val view = if (!v.volume.removable && state != null) {
                 mainStorageCard(v, state.categories)
             } else {
                 smallStorageCard(v)
             }
-            b.storageContainer.addView(view)
+            b.homeContent.storageContainer.addView(view)
         }
 
-        b.foldersRow.removeAllViews()
-        state?.folders?.forEach { (dir, count) -> b.foldersRow.addView(folderCard(dir, count)) }
+        b.homeContent.foldersRow.removeAllViews()
+        state?.folders?.forEach { (dir, count) -> b.homeContent.foldersRow.addView(folderCard(dir, count)) }
 
-        b.recentContainer.removeAllViews()
-        state?.recents?.forEach { r -> b.recentContainer.addView(recentRow(r)) }
+        b.homeContent.recentContainer.removeAllViews()
+        state?.recents?.forEach { r -> b.homeContent.recentContainer.addView(recentRow(r)) }
     }
 
     private fun mainStorageCard(v: VolumeStats, cats: CategoryBytes): View {
-        val c = ItemStorageMainBinding.inflate(layoutInflater, b.storageContainer, false)
+        val c = ItemStorageMainBinding.inflate(layoutInflater, b.homeContent.storageContainer, false)
         c.storageLabel.text = v.volume.label
         c.storageRing.progress = v.percent
         c.storagePercent.text = "${v.percent}%"
@@ -450,7 +450,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun smallStorageCard(v: VolumeStats): View {
-        val c = ItemStorageBinding.inflate(layoutInflater, b.storageContainer, false)
+        val c = ItemStorageBinding.inflate(layoutInflater, b.homeContent.storageContainer, false)
         c.storageLabel.text = v.volume.label
         c.storageRing.progress = v.percent
         c.storagePercent.text = "${v.percent}%"
@@ -460,7 +460,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun folderCard(dir: File, count: Int): View {
-        val c = ItemFolderCardBinding.inflate(layoutInflater, b.foldersRow, false)
+        val c = ItemFolderCardBinding.inflate(layoutInflater, b.homeContent.foldersRow, false)
         c.folderName.text = dir.name
         c.folderCount.text = "$count items"
         c.root.setOnClickListener { navigate(dir) }
@@ -468,7 +468,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun recentRow(r: RecentFile): View {
-        val row = ItemFileBinding.inflate(layoutInflater, b.recentContainer, false)
+        val row = ItemFileBinding.inflate(layoutInflater, b.homeContent.recentContainer, false)
         row.fileName.text = r.file.name
         val date = DateFormat.format("d MMM yyyy, h:mm a", Date(r.modifiedMs))
         row.fileMeta.text = "$date  •  ${fmt(r.file.length())}"

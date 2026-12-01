@@ -61,7 +61,9 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <include layout="@layout/home_content" />
+        <include
+            android:id="@+id/homeContent"
+            layout="@layout/home_content" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recycler"
