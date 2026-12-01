@@ -72,11 +72,19 @@ jobs:
           name: release-apks
           path: app/build/outputs/apk/release/*.apk
 
-      - name: Publish to GitHub Releases
+      - name: Publish release (tag push)
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Build #{0}', github.run_number) }}
-          prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          files: app/build/outputs/apk/release/*.apk
+          generate_release_notes: true
+
+      - name: Publish build release (main push or manual run)
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          prerelease: true
           files: app/build/outputs/apk/release/*.apk
           generate_release_notes: true
