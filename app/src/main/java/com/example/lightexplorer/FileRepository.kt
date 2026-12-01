@@ -43,3 +43,22 @@ object FileRepository {
         modified = lastModified()
     )
 }
+
+/** One storage volume: internal memory or an SD card. */
+data class StorageRoot(val label: String, val root: File, val removable: Boolean)
+
+object StorageRoots {
+    /** Internal storage plus any SD card mounted under /storage (excluding the emulated volume). */
+    fun detect(internal: File): List<StorageRoot> {
+        val roots = mutableListOf(StorageRoot("Internal storage", internal, false))
+        val internalCanon = runCatching { internal.canonicalPath }.getOrDefault(internal.path)
+        val cards = File("/storage").listFiles()
+            ?.filter { it.isDirectory && it.name != "emulated" && it.name != "self" && it.canRead() }
+            ?.filter { runCatching { it.canonicalPath != internalCanon }.getOrDefault(false) }
+            ?: emptyList()
+        cards.forEachIndexed { i, d ->
+            roots += StorageRoot(if (cards.size == 1) "SD card" else "SD card ${i + 1}", d, true)
+        }
+        return roots
+    }
+}
