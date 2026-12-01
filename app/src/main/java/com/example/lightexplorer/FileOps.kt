@@ -1,5 +1,6 @@
 package com.example.lightexplorer
 
+import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -65,7 +66,7 @@ object FileOps {
 
     fun unzip(zip: File, destDir: File) {
         val destPath = destDir.canonicalPath + File.separator
-        ZipInputStream(BufferedOutputStream(zip.inputStream())).use { z ->
+        ZipInputStream(BufferedInputStream(zip.inputStream())).use { z ->
             while (true) {
                 val e = z.nextEntry ?: break
                 val out = File(destDir, e.name)
