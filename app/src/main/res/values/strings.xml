@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Light Explorer</string>
+    <string name="empty_folder">This folder is empty</string>
+    <string name="permission_denied">Storage permission is required to browse files</string>
+    <string name="coming_soon">Opening files arrives in the next release</string>
+</resources>
