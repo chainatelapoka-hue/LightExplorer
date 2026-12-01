@@ -1,22 +1,45 @@
 package com.example.lightexplorer
 
+import android.os.StatFs
 import java.io.File
 
-/** All file-system reads live here. Call from Dispatchers.IO. */
+/** All local file-system reads. Call from Dispatchers.IO. */
 object FileRepository {
 
     fun list(dir: File): List<FileItem> {
         val children = dir.listFiles() ?: return emptyList()
         return children
-            .map { f ->
-                FileItem(
-                    file = f,
-                    name = f.name,
-                    isDirectory = f.isDirectory,
-                    size = if (f.isFile) f.length() else 0L,
-                    modified = f.lastModified()
-                )
-            }
+            .map { it.toItem() }
             .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
     }
+
+    /** Recursive search (skips hidden entries), capped at [limit] results. */
+    fun search(root: File, limit: Int = 2000, match: (File) -> Boolean): List<FileItem> {
+        val out = ArrayList<FileItem>()
+        val stack = ArrayDeque<File>()
+        stack.addLast(root)
+        while (stack.isNotEmpty() && out.size < limit) {
+            val dir = stack.removeLast()
+            dir.listFiles()?.forEach { f ->
+                if (f.name.startsWith(".")) return@forEach
+                if (f.isDirectory) stack.addLast(f)
+                if (match(f) && out.size < limit) out.add(f.toItem())
+            }
+        }
+        return out.sortedBy { it.name.lowercase() }
+    }
+
+    /** Returns (total bytes, free bytes) for the volume holding [root]. */
+    fun storage(root: File): Pair<Long, Long> {
+        val s = StatFs(root.path)
+        return s.totalBytes to s.availableBytes
+    }
+
+    private fun File.toItem() = FileItem(
+        file = this,
+        name = name,
+        isDirectory = isDirectory,
+        size = if (isFile) length() else 0L,
+        modified = lastModified()
+    )
 }
