@@ -20,15 +20,16 @@
         android:padding="20dp">
 
         <FrameLayout
-            android:layout_width="72dp"
-            android:layout_height="72dp">
+            android:layout_width="88dp"
+            android:layout_height="88dp">
 
             <com.google.android.material.progressindicator.CircularProgressIndicator
                 android:id="@+id/storageRing"
-                android:layout_width="72dp"
-                android:layout_height="72dp"
+                android:layout_width="80dp"
+                android:layout_height="80dp"
+                android:layout_gravity="center"
                 app:indicatorColor="@color/accent_sky"
-                app:indicatorSize="72dp"
+                app:indicatorSize="80dp"
                 app:trackColor="@color/bg_surface"
                 app:trackThickness="8dp" />
 

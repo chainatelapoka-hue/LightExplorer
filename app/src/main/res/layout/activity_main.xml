@@ -19,7 +19,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
-        android:background="@color/bg_elevated"
+        android:background="@drawable/bg_rounded"
         android:hint="Search files"
         android:imeOptions="actionSearch"
         android:inputType="text"
@@ -61,21 +61,14 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
+        <include layout="@layout/home_content" />
+
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recycler"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:paddingBottom="88dp" />
-
-        <LinearLayout
-            android:id="@+id/storageContainer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top"
-            android:orientation="vertical"
-            android:paddingTop="16dp"
-            android:visibility="gone" />
 
         <TextView
             android:id="@+id/emptyText"

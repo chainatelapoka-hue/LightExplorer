@@ -8,9 +8,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.text.format.Formatter
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -27,13 +29,19 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.lightexplorer.databinding.ActivityMainBinding
+import com.example.lightexplorer.databinding.ItemFileBinding
+import com.example.lightexplorer.databinding.ItemFolderCardBinding
 import com.example.lightexplorer.databinding.ItemStorageBinding
+import com.example.lightexplorer.databinding.ItemStorageMainBinding
+import com.example.lightexplorer.databinding.RowCategoryBarBinding
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.Date
 
 class MainActivity : AppCompatActivity() {
 
@@ -48,10 +56,12 @@ class MainActivity : AppCompatActivity() {
 
     private val internalRoot: File = Environment.getExternalStorageDirectory()
     private var roots: List<StorageRoot> = emptyList()
-    /** null means the storage home screen, which lists each volume separately. */
+    private var homeState: HomeState? = null
+    /** null means the storage home screen. */
     private var currentDir: File? = null
     private var mode: Mode = Mode.Browse
     private var grid = false
+    private var searchOpen = false
     private var clipboard: List<File> = emptyList()
     private var clipboardIsMove = false
 
@@ -90,7 +100,9 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        b.fabPaste.setOnClickListener { pasteHere() }
+        b.fabPaste.setOnClickListener {
+            if (clipboard.isNotEmpty()) pasteHere() else askNewFolder()
+        }
 
         b.btnCopy.setOnClickListener {
             clipboard = adapter.selectedFiles()
@@ -167,8 +179,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
         R.id.action_search -> {
-            b.searchBox.isVisible = !b.searchBox.isVisible
-            if (b.searchBox.isVisible) b.searchBox.requestFocus()
+            searchOpen = !searchOpen
+            renderChrome()
+            if (searchOpen) b.searchBox.requestFocus()
             true
         }
         R.id.action_view -> {
@@ -177,13 +190,7 @@ class MainActivity : AppCompatActivity() {
             applyLayoutManager()
             true
         }
-        R.id.action_new_folder -> {
-            val dir = needDir()
-            if (dir != null) {
-                askText("New folder", "") { name -> runIo("Folder created") { File(dir, name).mkdirs() } }
-            }
-            true
-        }
+        R.id.action_new_folder -> { askNewFolder(); true }
         R.id.action_network -> {
             startActivity(Intent(this, ConnectionsActivity::class.java))
             true
@@ -220,11 +227,14 @@ class MainActivity : AppCompatActivity() {
         roots = StorageRoots.detect(internalRoot)
         val dir = currentDir
 
-        // Storage home: no list, just one card per volume
         if (mode == Mode.Browse && dir == null) {
             adapter.submitList(emptyList())
             b.emptyText.isVisible = false
             renderChrome()
+            lifecycleScope.launch {
+                homeState = withContext(Dispatchers.IO) { HomeData.load(this@MainActivity, roots) }
+                renderChrome()
+            }
             return
         }
 
@@ -266,7 +276,7 @@ class MainActivity : AppCompatActivity() {
         refresh()
     }
 
-    /** Folder that paste, new folder, zip and unzip act on. Null on the storage home screen. */
+    /** Folder for paste, new folder, zip and unzip. Null on the storage home screen. */
     private fun workDir(): File? = if (mode == Mode.Browse) currentDir else internalRoot
 
     private fun needDir(): File? = workDir() ?: run {
@@ -324,6 +334,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun askNewFolder() {
+        val dir = needDir() ?: return
+        askText("New folder", "") { name -> runIo("Folder created") { File(dir, name).mkdirs() } }
+    }
+
     private fun askRename(f: File) {
         askText("Rename", f.name) { newName ->
             runIo("Renamed") {
@@ -359,7 +374,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Chrome (toolbar, storage cards, breadcrumb, selection bar) ----------
+    // ---------- Chrome ----------
 
     private fun renderChrome() {
         val home = mode == Mode.Browse && currentDir == null
@@ -371,35 +386,95 @@ class MainActivity : AppCompatActivity() {
         }
         b.toolbar.subtitle = when {
             mode != Mode.Browse -> null
-            home -> "Storage"
+            home -> null
             else -> currentDir?.absolutePath
         }
 
-        b.storageContainer.isVisible = home
+        b.homeScroll.isVisible = home
         b.recycler.isVisible = !home
-        if (home) renderStorageCards()
+        b.searchBox.isVisible = home || searchOpen
+        if (home) renderHome()
 
         renderCrumbs()
 
         b.selectionBar.isVisible = adapter.selectedFiles().isNotEmpty()
-        b.fabPaste.isVisible = clipboard.isNotEmpty() && mode == Mode.Browse && currentDir != null
+        b.fabPaste.isVisible = mode == Mode.Browse && !home
+        b.fabPaste.contentDescription = if (clipboard.isNotEmpty()) "Paste" else "New folder"
     }
 
-    private fun renderStorageCards() {
-        b.storageContainer.removeAllViews()
-        roots.forEach { r ->
-            val (total, free) = runCatching { FileRepository.storage(r.root) }.getOrDefault(0L to 0L)
-            val used = total - free
-            val pct = if (total > 0) (used * 100 / total).toInt() else 0
+    private fun renderHome() {
+        val state = homeState
+        val internal = state?.volumes?.firstOrNull { !it.volume.removable }
 
-            val card = ItemStorageBinding.inflate(layoutInflater, b.storageContainer, false)
-            card.storageLabel.text = r.label
-            card.storageRing.progress = pct
-            card.storagePercent.text = "$pct%"
-            card.storageText.text = "${Formatter.formatFileSize(this, used)} of ${Formatter.formatFileSize(this, total)} used"
-            card.root.setOnClickListener { navigate(r.root) }
-            b.storageContainer.addView(card.root)
+        b.greetSmall.text = "Hello,"
+        b.headline.text = if (internal != null && internal.percent >= 80) {
+            "Your storage almost full."
+        } else {
+            "Your storage at a glance."
         }
+
+        b.storageContainer.removeAllViews()
+        state?.volumes?.forEach { v ->
+            val view = if (!v.volume.removable && state != null) {
+                mainStorageCard(v, state.categories)
+            } else {
+                smallStorageCard(v)
+            }
+            b.storageContainer.addView(view)
+        }
+
+        b.foldersRow.removeAllViews()
+        state?.folders?.forEach { (dir, count) -> b.foldersRow.addView(folderCard(dir, count)) }
+
+        b.recentContainer.removeAllViews()
+        state?.recents?.forEach { r -> b.recentContainer.addView(recentRow(r)) }
+    }
+
+    private fun mainStorageCard(v: VolumeStats, cats: CategoryBytes): View {
+        val c = ItemStorageMainBinding.inflate(layoutInflater, b.storageContainer, false)
+        c.storageLabel.text = v.volume.label
+        c.storageRing.progress = v.percent
+        c.storagePercent.text = "${v.percent}%"
+        c.storageText.text = "${fmt(v.used)} of ${fmt(v.total)} used"
+        bindCategory(c.catVideos, "Videos", cats.videos, v.total)
+        bindCategory(c.catPics, "Pictures", cats.pictures, v.total)
+        bindCategory(c.catDocs, "Documents", cats.documents, v.total)
+        c.root.setOnClickListener { navigate(v.volume.root) }
+        return c.root
+    }
+
+    private fun bindCategory(row: RowCategoryBarBinding, name: String, bytes: Long, total: Long) {
+        row.catName.text = name
+        row.catSize.text = fmt(bytes)
+        row.catBar.progress = if (total > 0) (bytes * 100 / total).toInt().coerceIn(0, 100) else 0
+    }
+
+    private fun smallStorageCard(v: VolumeStats): View {
+        val c = ItemStorageBinding.inflate(layoutInflater, b.storageContainer, false)
+        c.storageLabel.text = v.volume.label
+        c.storageRing.progress = v.percent
+        c.storagePercent.text = "${v.percent}%"
+        c.storageText.text = "${fmt(v.used)} of ${fmt(v.total)} used"
+        c.root.setOnClickListener { navigate(v.volume.root) }
+        return c.root
+    }
+
+    private fun folderCard(dir: File, count: Int): View {
+        val c = ItemFolderCardBinding.inflate(layoutInflater, b.foldersRow, false)
+        c.folderName.text = dir.name
+        c.folderCount.text = "$count items"
+        c.root.setOnClickListener { navigate(dir) }
+        return c.root
+    }
+
+    private fun recentRow(r: RecentFile): View {
+        val row = ItemFileBinding.inflate(layoutInflater, b.recentContainer, false)
+        row.fileName.text = r.file.name
+        val date = DateFormat.format("d MMM yyyy, h:mm a", Date(r.modifiedMs))
+        row.fileMeta.text = "$date  •  ${fmt(r.file.length())}"
+        row.fileIcon.setImageResource(R.drawable.ic_file)
+        row.root.setOnClickListener { Opener.open(this, r.file) }
+        return row.root
     }
 
     private fun renderCrumbs() {
@@ -434,6 +509,8 @@ class MainActivity : AppCompatActivity() {
         }
         b.crumbs.addView(tv)
     }
+
+    private fun fmt(bytes: Long) = Formatter.formatFileSize(this, bytes)
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 }
